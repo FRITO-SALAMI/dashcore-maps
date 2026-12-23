@@ -1,0 +1,38 @@
+name: Copiar mapas
+on:
+  workflow_dispatch:
+    inputs:
+      countries:
+        description: "Países: LATAM (unos 2,6 GB), ALL (unos 20 GB) o códigos como DO MX CO"
+        default: LATAM
+        required: true
+      refresh:
+        description: "Buscar mapas nuevos antes de copiar"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency: maps
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Actualizar catálogo de origen
+        if: ${{ inputs.refresh }}
+        run: python3 scripts/mirror.py refresh
+      - name: Copiar y verificar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COUNTRIES: ${{ inputs.countries }}
+        run: python3 scripts/mirror.py copy $COUNTRIES
+      - name: Publicar catálogo
+        if: always()
+        run: |
+          python3 scripts/mirror.py catalog
+          python3 scripts/mirror.py check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || (git commit -m "Actualizar catálogo de mapas" && git push)
